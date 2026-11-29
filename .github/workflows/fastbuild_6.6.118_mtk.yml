@@ -513,21 +513,33 @@ jobs:
         run: |
           cd kernel_workspace
           python3 - <<'PY'
-          p = 'common/drivers/kernelsu/feature/selinux_hide.c'
-          s = open(p).read()
-          before = s
-          # SukiSU has used both spellings across revisions.
-          for v in ('avd.seqno', 'avd_seqno'):
-              s = s.replace(v + ' = 1;', v + ' = 0;')
-              s = s.replace(v + ' = 1', v + ' = 0')
-          for v in ('new_status->policyload', 'fake_status->policyload'):
-              s = s.replace(v + ' = 1;', v + ' = 0;')
-              s = s.replace(v + ' = 1', v + ' = 0')
-          if s == before:
-              raise SystemExit('seqno/policyload patterns not found')
-          open(p, 'w').write(s)
+          def align(path):
+              s = open(path).read()
+              before = s
+              for v in ('avd.seqno', 'avd_seqno', 'avd->seqno'):
+                  s = s.replace(v + ' = 1;', v + ' = 0;')
+                  s = s.replace(v + ' = 1', v + ' = 0')
+              for v in ('new_status->policyload', 'fake_status->policyload'):
+                  s = s.replace(v + ' = 1;', v + ' = 0;')
+                  s = s.replace(v + ' = 1', v + ' = 0')
+              # SUSFS access handler: insert seqno alignment after computing AVD.
+              marker = 'susfs_security_compute_av_user(ssid, tsid, tclass, &avd);'
+              if marker in s and 'avd.seqno = 0;' not in s[s.find(marker):s.find(marker) + 300]:
+                  s = s.replace(marker, marker + '\n\tavd.seqno = 0;', 1)
+              if s != before:
+                  open(path, 'w').write(s)
+              return s != before
+
+          changed = []
+          for path in ('common/drivers/kernelsu/feature/selinux_hide.c',
+                       'common/security/selinux/selinuxfs.c'):
+              if align(path):
+                  changed.append(path)
+          if not changed:
+              raise SystemExit('no seqno/policyload assignment was changed')
+          print('changed:', changed)
           PY
-          grep -nE 'avd[._]seqno = 0|policyload = 0' common/drivers/kernelsu/feature/selinux_hide.c | head
+          grep -nE 'avd[._>-]seqno = 0|policyload = 0' common/drivers/kernelsu/feature/selinux_hide.c common/security/selinux/selinuxfs.c | head
 
       - name: 应用lz4 1.10.0 & zstd 1.5.7补丁
         if: inputs.lz4_enable

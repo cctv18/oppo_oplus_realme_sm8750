@@ -426,6 +426,8 @@ jobs:
                   '\tif (!*data)\n'
                   '\t\treturn -ENOMEM;\n'
                   '\trc = __security_read_policy(policy, *data, len);\n'
+                  '\tif (!rc && *len >= 32)\n'
+                  '\t\t*((u32 *)((char *)*data + 0x1c)) = 0;\n'
                   '\tif (rc) {\n'
                   '\t\tvfree(*data);\n'
                   '\t\t*data = NULL;\n'

@@ -515,11 +515,19 @@ jobs:
           python3 - <<'PY'
           p = 'common/drivers/kernelsu/feature/selinux_hide.c'
           s = open(p).read()
-          s = s.replace('avd.seqno = 1;', 'avd.seqno = 0;')
-          s = s.replace('new_status->policyload = 1;', 'new_status->policyload = 0;')
+          before = s
+          # SukiSU has used both spellings across revisions.
+          for v in ('avd.seqno', 'avd_seqno'):
+              s = s.replace(v + ' = 1;', v + ' = 0;')
+              s = s.replace(v + ' = 1', v + ' = 0')
+          for v in ('new_status->policyload', 'fake_status->policyload'):
+              s = s.replace(v + ' = 1;', v + ' = 0;')
+              s = s.replace(v + ' = 1', v + ' = 0')
+          if s == before:
+              raise SystemExit('seqno/policyload patterns not found')
           open(p, 'w').write(s)
           PY
-          grep -n 'avd.seqno = 0\\|policyload = 0' common/drivers/kernelsu/feature/selinux_hide.c | head
+          grep -nE 'avd[._]seqno = 0|policyload = 0' common/drivers/kernelsu/feature/selinux_hide.c | head
 
       - name: 应用lz4 1.10.0 & zstd 1.5.7补丁
         if: inputs.lz4_enable

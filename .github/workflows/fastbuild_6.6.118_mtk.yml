@@ -803,6 +803,7 @@ jobs:
         run: |
           cd kernel_workspace
           python3 - <<'PY'
+          import re
           p = 'common/drivers/kernelsu/policy/app_profile.c'
           s = open(p).read()
           if '#include <asm/unistd.h>' not in s:
@@ -811,25 +812,27 @@ jobs:
               s = s.replace('#include "policy/allowlist.h"',
                             '#include "policy/allowlist.h"\n#include "infra/seccomp_cache.h"\n#include "manager/manager_identity.h"', 1)
           if 'uid_t caller_uid' not in s:
-              old = '    cred = prepare_creds();\n'
-              if old not in s:
+              m = re.search(r'^([ \t]*)cred = prepare_creds\(\);$', s, re.M)
+              if not m:
                   raise SystemExit('prepare_creds marker missing')
-              s = s.replace(old, old + '    uid_t caller_uid = ksu_get_uid_t(cred->uid);\n', 1)
-          old = '    commit_creds(cred);\n\n    disable_seccomp();'
-          new = ('    commit_creds(cred);\n\n'
-                 '    if (is_uid_manager(caller_uid)) {\n'
-                 '        pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n'
-                 '        if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n'
-                 '            spin_lock_irq(&current->sighand->siglock);\n'
-                 '            ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n'
-                 '            spin_unlock_irq(&current->sighand->siglock);\n'
-                 '        }\n'
-                 '    } else {\n'
-                 '        disable_seccomp();\n'
-                 '    }')
-          if old not in s:
+              ind = m.group(1)
+              s = s[:m.end()] + '\n' + ind + 'uid_t caller_uid = ksu_get_uid_t(cred->uid);' + s[m.end():]
+          m = re.search(r'^([ \t]*)commit_creds\(cred\);\n(?:[ \t]*\n)?[ \t]*disable_seccomp\(\);', s, re.M)
+          if not m:
               raise SystemExit('commit_seccomp marker missing')
-          s = s.replace(old, new, 1)
+          ind = m.group(1)
+          new = (ind + 'commit_creds(cred);\n\n' +
+                 ind + 'if (is_uid_manager(caller_uid)) {\n' +
+                 ind + '    pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n' +
+                 ind + '    if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n' +
+                 ind + '        spin_lock_irq(&current->sighand->siglock);\n' +
+                 ind + '        ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n' +
+                 ind + '        spin_unlock_irq(&current->sighand->siglock);\n' +
+                 ind + '    }\n' +
+                 ind + '} else {\n' +
+                 ind + '    disable_seccomp();\n' +
+                 ind + '}')
+          s = s[:m.start()] + new + s[m.end():]
           open(p, 'w').write(s)
           print('manager seccomp preserved')
           PY

@@ -798,45 +798,28 @@ jobs:
           wget -q --tries=3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/.github/scripts/setup_nomount_latest.sh" -O /tmp/setup_nomount_latest.sh
           bash /tmp/setup_nomount_latest.sh "$GITHUB_WORKSPACE/kernel_workspace"
 
-      - name: 保留管理器 Seccomp（对齐 BakaSU）
-        if: inputs.ksu_type == 'sukisu'
+      - name: 修复 SUSFS 的 Seccomp 注入
+        if: inputs.ksu_type == 'sukisu' && inputs.susfs_enable
         run: |
           cd kernel_workspace
           python3 - <<'PY'
-          import re
-          p = 'common/drivers/kernelsu/policy/app_profile.c'
+          p = 'common/drivers/kernelsu/hook/setuid_hook.c'
           s = open(p).read()
-          if '#include "manager/manager_identity.h"' not in s:
-              s = s.replace('#include "policy/allowlist.h"',
-                            '#include "policy/allowlist.h"\n#include "manager/manager_identity.h"', 1)
-          if 'uid_t caller_uid' not in s:
-              m = re.search(r'^([ \t]*)cred = prepare_creds\(\);$', s, re.M)
-              if not m:
-                  raise SystemExit('prepare_creds marker missing')
-              ind = m.group(1)
-              s = s[:m.end()] + '\n' + ind + 'uid_t caller_uid = ksu_get_uid_t(cred->uid);' + s[m.end():]
-          m = re.search(r'commit_creds\(cred\);', s)
-          if not m:
-              raise SystemExit('commit_creds marker missing')
-          pos = s.find('disable_seccomp();', m.end())
-          if pos == -1 or pos - m.end() > 1200:
-              raise SystemExit('disable_seccomp after commit not found')
-          line_start = s.rfind('\n', 0, pos) + 1
-          ind = s[line_start:pos]
-          if ind.strip():
-              raise SystemExit('disable_seccomp is not at line start')
-          new = (ind + '{\n' +
-                 ind + '    if (is_uid_manager(caller_uid) || ksu_is_allow_uid_for_current(caller_uid)) {\n' +
-                 ind + '    pr_info("ksu: preserve seccomp uid=%d manager=%d allow=%d mode=%d\\n", caller_uid, is_uid_manager(caller_uid), ksu_is_allow_uid_for_current(caller_uid), current->seccomp.mode);\n' +
-                 ind + '} else {\n' +
-                 ind + '        disable_seccomp();\n' +
-                 ind + '    }\n' +
-                 ind + '}')
-          s = s[:pos] + new + s[pos + len('disable_seccomp();'):]
+          if 'disable_seccomp();' not in s:
+              raise SystemExit('SUSFS disable_seccomp marker missing')
+          block = ('if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n'
+                   '        spin_lock_irq(&current->sighand->siglock);\n'
+                   '        ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n'
+                   '        spin_unlock_irq(&current->sighand->siglock);\n'
+                   '    }')
+          count = s.count('disable_seccomp();')
+          if count < 2:
+              raise SystemExit('expected two suspend seccomp calls, got %d' % count)
+          s = s.replace('disable_seccomp();', block)
           open(p, 'w').write(s)
-          print('manager seccomp preserved')
+          print('SUSFS seccomp calls repaired:', count)
           PY
-          grep -nE 'caller_uid|preserve seccomp' common/drivers/kernelsu/policy/app_profile.c | head
+          grep -nE 'disable_seccomp|ksu_seccomp_allow_cache' common/drivers/kernelsu/hook/setuid_hook.c | head
 
       - name: 构建内核
         run: |

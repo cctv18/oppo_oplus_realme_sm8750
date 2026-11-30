@@ -805,26 +805,14 @@ jobs:
           python3 - <<'PY'
           p = 'common/drivers/kernelsu/hook/setuid_hook.c'
           s = open(p).read()
-          decl = 'extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr);\n'
-          if decl not in s:
-              s = decl + s
-          if '#include "infra/seccomp_cache.h"' not in s:
-              s = s.replace('#include "hook/setuid_hook.h"', '#include "hook/setuid_hook.h"\n#include "infra/seccomp_cache.h"', 1)
-          if 'disable_seccomp();' not in s:
-              raise SystemExit('SUSFS disable_seccomp marker missing')
-          block = ('if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n'
-                   '        spin_lock_irq(&current->sighand->siglock);\n'
-                   '        ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n'
-                   '        spin_unlock_irq(&current->sighand->siglock);\n'
-                   '    }')
           count = s.count('disable_seccomp();')
-          if count < 2:
-              raise SystemExit('expected two suspend seccomp calls, got %d' % count)
-          s = s.replace('disable_seccomp();', block)
+          if count == 0:
+              raise SystemExit('SUSFS disable_seccomp marker missing')
+          s = s.replace('disable_seccomp();', '/* seccomp filter preserved */')
           open(p, 'w').write(s)
-          print('SUSFS seccomp calls repaired:', count)
+          print('SUSFS seccomp disable calls removed:', count)
           PY
-          grep -nE 'disable_seccomp|ksu_seccomp_allow_cache' common/drivers/kernelsu/hook/setuid_hook.c | head
+          grep -nE 'disable_seccomp|seccomp filter preserved' common/drivers/kernelsu/hook/setuid_hook.c | head
 
       - name: 构建内核
         run: |

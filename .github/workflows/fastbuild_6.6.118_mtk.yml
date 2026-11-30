@@ -798,6 +798,43 @@ jobs:
           wget -q --tries=3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/.github/scripts/setup_nomount_latest.sh" -O /tmp/setup_nomount_latest.sh
           bash /tmp/setup_nomount_latest.sh "$GITHUB_WORKSPACE/kernel_workspace"
 
+      - name: 保留管理器 Seccomp（对齐 BakaSU）
+        if: inputs.ksu_type == 'sukisu'
+        run: |
+          cd kernel_workspace
+          python3 - <<'PY'
+          p = 'common/drivers/kernelsu/policy/app_profile.c'
+          s = open(p).read()
+          if '#include <asm/unistd.h>' not in s:
+              s = s.replace('#include <linux/cred.h>', '#include <linux/cred.h>\n#include <asm/unistd.h>', 1)
+          if '#include "infra/seccomp_cache.h"' not in s:
+              s = s.replace('#include "policy/allowlist.h"',
+                            '#include "policy/allowlist.h"\n#include "infra/seccomp_cache.h"\n#include "manager/manager_identity.h"', 1)
+          if 'uid_t caller_uid' not in s:
+              old = '    cred = prepare_creds();\n'
+              if old not in s:
+                  raise SystemExit('prepare_creds marker missing')
+              s = s.replace(old, old + '    uid_t caller_uid = ksu_get_uid_t(cred->uid);\n', 1)
+          old = '    commit_creds(cred);\n\n    disable_seccomp();'
+          new = ('    commit_creds(cred);\n\n'
+                 '    if (is_uid_manager(caller_uid)) {\n'
+                 '        pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n'
+                 '        if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n'
+                 '            spin_lock_irq(&current->sighand->siglock);\n'
+                 '            ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n'
+                 '            spin_unlock_irq(&current->sighand->siglock);\n'
+                 '        }\n'
+                 '    } else {\n'
+                 '        disable_seccomp();\n'
+                 '    }')
+          if old not in s:
+              raise SystemExit('commit_seccomp marker missing')
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          print('manager seccomp preserved')
+          PY
+          grep -nE 'caller_uid|preserve seccomp|ksu_seccomp_allow_cache' common/drivers/kernelsu/policy/app_profile.c | head
+
       - name: 构建内核
         run: |
           WORKDIR="$(pwd)"

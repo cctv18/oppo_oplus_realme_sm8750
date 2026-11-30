@@ -805,6 +805,8 @@ jobs:
           python3 - <<'PY'
           p = 'common/drivers/kernelsu/hook/setuid_hook.c'
           s = open(p).read()
+          if '#include "infra/seccomp_cache.h"' not in s:
+              s = s.replace('#include "hook/setuid_hook.h"', '#include "hook/setuid_hook.h"\n#include "infra/seccomp_cache.h"', 1)
           if 'disable_seccomp();' not in s:
               raise SystemExit('SUSFS disable_seccomp marker missing')
           block = ('if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n'

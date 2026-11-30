@@ -817,12 +817,17 @@ jobs:
                   raise SystemExit('prepare_creds marker missing')
               ind = m.group(1)
               s = s[:m.end()] + '\n' + ind + 'uid_t caller_uid = ksu_get_uid_t(cred->uid);' + s[m.end():]
-          m = re.search(r'^([ \t]*)commit_creds\(cred\);\n(?:[ \t]*\n)?[ \t]*disable_seccomp\(\);', s, re.M)
+          m = re.search(r'commit_creds\(cred\);', s)
           if not m:
-              raise SystemExit('commit_seccomp marker missing')
-          ind = m.group(1)
-          new = (ind + 'commit_creds(cred);\n\n' +
-                 ind + 'if (is_uid_manager(caller_uid)) {\n' +
+              raise SystemExit('commit_creds marker missing')
+          pos = s.find('disable_seccomp();', m.end())
+          if pos == -1 or pos - m.end() > 1200:
+              raise SystemExit('disable_seccomp after commit not found')
+          line_start = s.rfind('\n', 0, pos) + 1
+          ind = s[line_start:pos]
+          if ind.strip():
+              raise SystemExit('disable_seccomp is not at line start')
+          new = (ind + 'if (is_uid_manager(caller_uid)) {\n' +
                  ind + '    pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n' +
                  ind + '    if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n' +
                  ind + '        spin_lock_irq(&current->sighand->siglock);\n' +
@@ -832,7 +837,7 @@ jobs:
                  ind + '} else {\n' +
                  ind + '    disable_seccomp();\n' +
                  ind + '}')
-          s = s[:m.start()] + new + s[m.end():]
+          s = s[:pos] + new + s[pos + len('disable_seccomp();'):]
           open(p, 'w').write(s)
           print('manager seccomp preserved')
           PY

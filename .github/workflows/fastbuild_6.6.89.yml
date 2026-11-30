@@ -6,7 +6,7 @@ env:
   KERNEL_VERSION: '6.6'
   SUB_VERSION: '89'
   KERNEL_NAME: 'android15-8-g29d86c5fc9dd-abogki428889875-4k'
-  SUKISU_CI_VERSION: '35114'
+  SUKISU_CI_VERSION: '35133'
   SUKISU_CI_UAPI: '6'
   CCACHE_KEY: ccache-ecsv4-6.6.89
 
@@ -361,7 +361,7 @@ jobs:
           for p in ('common/drivers/kernelsu/Kbuild', 'common/drivers/kernelsu/Makefile'):
               if os.path.exists(p):
                   s = open(p).read()
-                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35114', s, flags=re.M)
+                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35133', s, flags=re.M)
                   open(p, 'w').write(s)
           PY
           grep -R '^KSU_VERSION' common/drivers/kernelsu/Kbuild common/drivers/kernelsu/Makefile 2>/dev/null | head
@@ -783,6 +783,23 @@ jobs:
         run: |
           wget -q --tries=3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/.github/scripts/setup_nomount_latest.sh" -O /tmp/setup_nomount_latest.sh
           bash /tmp/setup_nomount_latest.sh "$GITHUB_WORKSPACE/kernel_workspace"
+
+      - name: 修复 SUSFS 的 Seccomp 注入
+        if: inputs.ksu_type == 'sukisu' && inputs.susfs_enable
+        run: |
+          cd kernel_workspace
+          python3 - <<'PY'
+          p = 'common/drivers/kernelsu/hook/setuid_hook.c'
+          s = open(p).read()
+          count = s.count('disable_seccomp();')
+          if count:
+              s = s.replace('disable_seccomp();', '/* seccomp filter preserved */')
+              open(p, 'w').write(s)
+              print('SUSFS seccomp disable calls removed:', count)
+          else:
+              print('no disable_seccomp calls found')
+          PY
+          grep -nE 'disable_seccomp|seccomp filter preserved' common/drivers/kernelsu/hook/setuid_hook.c | head
 
       - name: 构建内核
         run: |

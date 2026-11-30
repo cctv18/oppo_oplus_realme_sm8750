@@ -383,10 +383,11 @@ jobs:
         run: |
           cd kernel_workspace
           f=common/drivers/kernelsu/include/util.h
+          [ -f "$f" ] || f=KernelSU/kernel/include/util.h
           if [ -f "$f" ]; then
             sed -i 's/avc_has_perm(&selinux_state, __VA_ARGS__)/avc_has_perm(__VA_ARGS__)/g' "$f"
+            grep -n 'ksu_avc_has_perm_compat' "$f" || true
           fi
-          grep -n 'ksu_avc_has_perm_compat' "$f" || true
 
       - name: 应用 KernelSU & SUSFS 补丁
         if: inputs.susfs_enable

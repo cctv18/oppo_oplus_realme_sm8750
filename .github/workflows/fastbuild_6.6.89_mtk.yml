@@ -375,6 +375,16 @@ jobs:
           echo "CONFIG_SECCOMP_FILTER=y" >> ./common/arch/arm64/configs/gki_defconfig
           echo "CONFIG_HAVE_ARCH_SECCOMP_FILTER=y" >> ./common/arch/arm64/configs/gki_defconfig
 
+      - name: 兼容 SukiSU AVC API
+        if: inputs.ksu_type == 'sukisu'
+        run: |
+          cd kernel_workspace
+          f=common/drivers/kernelsu/include/util.h
+          if [ -f "$f" ]; then
+            sed -i 's/avc_has_perm(&selinux_state, __VA_ARGS__)/avc_has_perm(__VA_ARGS__)/g' "$f"
+          fi
+          grep -n 'ksu_avc_has_perm_compat' "$f" || true
+
       - name: 应用 KernelSU & SUSFS 补丁
         if: inputs.susfs_enable
         run: |
@@ -404,6 +414,30 @@ jobs:
             patch -p1 -F 3 < 10_enable_susfs_for_ksu.patch || true
           fi
           
+      - name: 确保 SELinux policy backup
+        if: inputs.ksu_type == 'sukisu'
+        run: |
+          cd kernel_workspace
+          python3 - <<'PY'
+          p = 'common/drivers/kernelsu/selinux/rules.c'
+          s = open(p).read()
+          if 'struct selinux_policy *backup_sepolicy;' not in s:
+              marker = '#define ALL NULL'
+              if marker in s:
+                  s = s.replace(marker, 'struct selinux_policy *backup_sepolicy;\n\n' + marker, 1)
+          old = 'old_pol = rcu_dereference_protected(selinux_state.policy, lockdep_is_held(&selinux_state.policy_mutex));'
+          if 'backup_sepolicy = ksu_dup_sepolicy(old_pol)' not in s and old in s:
+              inject = old + ('\n\tif (!backup_sepolicy) {\n'
+                              '\t\tbackup_sepolicy = ksu_dup_sepolicy(old_pol);\n'
+                              '\t\tif (IS_ERR(backup_sepolicy))\n'
+                              '\t\t\tbackup_sepolicy = NULL;\n'
+                              '\t}')
+              s = s.replace(old, inject, 1)
+          open(p, 'w').write(s)
+          print('selinux backup ensured')
+          PY
+          grep -n 'backup_sepolicy' common/drivers/kernelsu/selinux/rules.c || true
+
       - name: 隐藏 SELinux policy dump
         continue-on-error: true
         if: inputs.ksu_type == 'sukisu'

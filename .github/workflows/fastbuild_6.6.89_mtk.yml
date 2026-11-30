@@ -829,17 +829,28 @@ jobs:
         run: |
           cd kernel_workspace
           python3 - <<'PY'
-          p = 'common/drivers/kernelsu/hook/setuid_hook.c'
-          s = open(p).read()
-          count = s.count('disable_seccomp();')
-          if count:
-              s = s.replace('disable_seccomp();', '/* seccomp filter preserved */')
-              open(p, 'w').write(s)
-              print('SUSFS seccomp disable calls removed:', count)
-          else:
+          import os
+          paths = (
+              'common/drivers/kernelsu/hook/setuid_hook.c',
+              'common/drivers/kernelsu/hook/lsm_hook.c',
+          )
+          total = 0
+          for p in paths:
+              if not os.path.exists(p):
+                  continue
+              s = open(p).read()
+              count = s.count('disable_seccomp();')
+              if count:
+                  s = s.replace('disable_seccomp();', '/* seccomp filter preserved */')
+                  open(p, 'w').write(s)
+                  print('SUSFS seccomp disable calls removed:', p, count)
+                  total += count
+          if total == 0:
               print('no disable_seccomp calls found')
           PY
-          grep -nE 'disable_seccomp|seccomp filter preserved' common/drivers/kernelsu/hook/setuid_hook.c | head
+          for f in common/drivers/kernelsu/hook/setuid_hook.c common/drivers/kernelsu/hook/lsm_hook.c; do
+            [ -f "$f" ] && grep -nE 'disable_seccomp|seccomp filter preserved' "$f" | head
+          done
 
       - name: 构建内核
         run: |

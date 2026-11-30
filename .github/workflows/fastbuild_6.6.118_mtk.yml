@@ -806,11 +806,9 @@ jobs:
           import re
           p = 'common/drivers/kernelsu/policy/app_profile.c'
           s = open(p).read()
-          if '#include <asm/unistd.h>' not in s:
-              s = s.replace('#include <linux/cred.h>', '#include <linux/cred.h>\n#include <asm/unistd.h>', 1)
-          if '#include "infra/seccomp_cache.h"' not in s:
+          if '#include "manager/manager_identity.h"' not in s:
               s = s.replace('#include "policy/allowlist.h"',
-                            '#include "policy/allowlist.h"\n#include "infra/seccomp_cache.h"\n#include "manager/manager_identity.h"', 1)
+                            '#include "policy/allowlist.h"\n#include "manager/manager_identity.h"', 1)
           if 'uid_t caller_uid' not in s:
               m = re.search(r'^([ \t]*)cred = prepare_creds\(\);$', s, re.M)
               if not m:
@@ -829,11 +827,6 @@ jobs:
               raise SystemExit('disable_seccomp is not at line start')
           new = (ind + 'if (is_uid_manager(caller_uid)) {\n' +
                  ind + '    pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n' +
-                 ind + '    if (current->seccomp.mode == SECCOMP_MODE_FILTER && current->seccomp.filter) {\n' +
-                 ind + '        spin_lock_irq(&current->sighand->siglock);\n' +
-                 ind + '        ksu_seccomp_allow_cache(current->seccomp.filter, __NR_reboot);\n' +
-                 ind + '        spin_unlock_irq(&current->sighand->siglock);\n' +
-                 ind + '    }\n' +
                  ind + '} else {\n' +
                  ind + '    disable_seccomp();\n' +
                  ind + '}')
@@ -841,7 +834,7 @@ jobs:
           open(p, 'w').write(s)
           print('manager seccomp preserved')
           PY
-          grep -nE 'caller_uid|preserve seccomp|ksu_seccomp_allow_cache' common/drivers/kernelsu/policy/app_profile.c | head
+          grep -nE 'caller_uid|preserve seccomp' common/drivers/kernelsu/policy/app_profile.c | head
 
       - name: 构建内核
         run: |

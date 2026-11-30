@@ -826,8 +826,8 @@ jobs:
           if ind.strip():
               raise SystemExit('disable_seccomp is not at line start')
           new = (ind + '{\n' +
-                 ind + '    if (is_uid_manager(caller_uid)) {\n' +
-                 ind + '    pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n' +
+                 ind + '    if (is_uid_manager(caller_uid) || ksu_is_allow_uid_for_current(caller_uid)) {\n' +
+                 ind + '    pr_info("ksu: preserve seccomp uid=%d manager=%d allow=%d mode=%d\\n", caller_uid, is_uid_manager(caller_uid), ksu_is_allow_uid_for_current(caller_uid), current->seccomp.mode);\n' +
                  ind + '} else {\n' +
                  ind + '        disable_seccomp();\n' +
                  ind + '    }\n' +

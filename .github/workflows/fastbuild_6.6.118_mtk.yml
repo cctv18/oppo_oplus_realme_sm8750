@@ -825,10 +825,12 @@ jobs:
           ind = s[line_start:pos]
           if ind.strip():
               raise SystemExit('disable_seccomp is not at line start')
-          new = (ind + 'if (is_uid_manager(caller_uid)) {\n' +
+          new = (ind + '{\n' +
+                 ind + '    if (is_uid_manager(caller_uid)) {\n' +
                  ind + '    pr_info("ksu: preserve seccomp for manager uid=%d\\n", caller_uid);\n' +
                  ind + '} else {\n' +
-                 ind + '    disable_seccomp();\n' +
+                 ind + '        disable_seccomp();\n' +
+                 ind + '    }\n' +
                  ind + '}')
           s = s[:pos] + new + s[pos + len('disable_seccomp();'):]
           open(p, 'w').write(s)

@@ -807,7 +807,7 @@ jobs:
           s = open(p).read()
           decl = 'extern void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr);\n'
           if decl not in s:
-              s = s.replace('#include "hook/setuid_hook.h"', '#include "hook/setuid_hook.h"\n' + decl, 1)
+              s = decl + s
           if '#include "infra/seccomp_cache.h"' not in s:
               s = s.replace('#include "hook/setuid_hook.h"', '#include "hook/setuid_hook.h"\n#include "infra/seccomp_cache.h"', 1)
           if 'disable_seccomp();' not in s:

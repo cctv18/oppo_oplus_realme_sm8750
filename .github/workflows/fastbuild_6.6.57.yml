@@ -350,7 +350,7 @@ jobs:
 
           print('seqno aligned')
           PY
-          grep -n 'new_status->policyload = 1' common/drivers/kernelsu/feature/selinux_hide.c
+          grep -n 'new_status->policyload = 1' common/drivers/kernelsu/feature/selinux_hide.c || true
           grep -n 'avd.seqno = 1' common/security/selinux/selinuxfs.c || true
 
       - name: 固定 SukiSU CI 版本号

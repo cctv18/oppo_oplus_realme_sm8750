@@ -271,7 +271,7 @@ jobs:
             echo "正在配置 SukiSU Nova（官方仓库）..."
             wget -q --tries=3 "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" -O /tmp/sukisu_setup.sh
             sed -i 's#https://git.zako.shirkneko.top:20004/shirkneko/SukiSU#https://github.com/SukiSU-Nova/SukiSU-Nova.git#' /tmp/sukisu_setup.sh
-            bash /tmp/sukisu_setup.sh builtin
+            bash /tmp/sukisu_setup.sh main
             echo 'CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@cctv18"' >> ./common/arch/arm64/configs/gki_defconfig
             cd ./KernelSU
             KSU_VERSION=${{ env.SUKISU_CI_VERSION }}

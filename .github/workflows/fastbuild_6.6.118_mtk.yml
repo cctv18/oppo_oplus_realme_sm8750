@@ -368,6 +368,9 @@ jobs:
               s = s.replace('    [KSU_FEATURE_MOUNT_HIDE] = "mount_hide",\n',
                             '    [KSU_FEATURE_MOUNT_HIDE] = "mount_hide",\n    [KSU_FEATURE_AVC_SPOOF] = "avc_spoof",\n', 1)
           open(p, 'w').write(s)
+          # Avoid symbol collision with extension.c in the unity build.
+          s = s.replace('forced_mask', 'feature_forced_mask').replace('forced_pending', 'feature_forced_pending')
+          open(p, 'w').write(s)
           # Include and unity-build source
           p = root + '/ksu_main.c'
           s = open(p).read()

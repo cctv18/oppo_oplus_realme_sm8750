@@ -442,6 +442,15 @@ jobs:
           if 'ksu_avc_spoof_late_init();' not in s:
               s = s.replace('\tksu_boot_completed = true;\n', '\tksu_boot_completed = true;\n\tksu_avc_spoof_late_init();\n', 1)
           open(p, 'w').write(s)
+          # Force hide immediately after the stock policy backup exists.
+          p = root + '/selinux/rules.c'
+          s = open(p).read()
+          if '#include "policy/feature.h"' not in s:
+              s = '#include "policy/feature.h"\n' + s
+          marker = 'pr_info("backup sepolicy success! latest_granting=%d\\n", backup_sepolicy->latest_granting);'
+          if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s and marker in s:
+              s = s.replace(marker, marker + '\n                ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);', 1)
+          open(p, 'w').write(s)
           # Remove unavailable ksud_boot include
           p = root + '/feature/avc_spoof.c'
           s = open(p).read()

@@ -417,6 +417,26 @@ jobs:
           PY
 
       - name: 应用 KernelSU & SUSFS 补丁
+      - name: 让 SELinux hide 覆盖 root 检测
+        if: inputs.ksu_type == 'sukisu'
+        run: |
+          cd kernel_workspace
+          python3 - <<'PY'
+          import glob, re
+          files = glob.glob('common/security/selinux/*.c') + glob.glob('common/drivers/kernelsu/feature/selinux_hide.c')
+          total = 0
+          for p in files:
+              s = open(p).read()
+              old = s
+              s = re.sub(r'current_uid\(\)\.val\s*>=\s*10000\s*&&\s*ksu_selinux_hide_running', 'ksu_selinux_hide_running', s)
+              s = re.sub(r'current_uid\(\)\.val\s*<\s*10000', 'false', s)
+              if s != old:
+                  open(p, 'w').write(s)
+                  total += 1
+          print('root selinux hide patched files:', total)
+          PY
+          grep -RIn 'current_uid().val >= 10000.*ksu_selinux_hide_running' common/security/selinux common/drivers/kernelsu/feature/selinux_hide.c || true
+
         if: inputs.susfs_enable
         run: |
           cd kernel_workspace

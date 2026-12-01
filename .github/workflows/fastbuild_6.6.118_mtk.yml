@@ -6,7 +6,7 @@ env:
   KERNEL_VERSION: '6.6'
   SUB_VERSION: '118_mtk'
   KERNEL_NAME: 'android15-8-g29d86c5fc9dd-abogki428889875-4k'
-  SUKISU_CI_VERSION: '35133'
+  SUKISU_CI_VERSION: '35134'
   SUKISU_CI_UAPI: '6'
   CCACHE_KEY: ccache-ecsv4-mtk_6.6.118
 
@@ -279,7 +279,7 @@ jobs:
             echo "正在配置 SukiSU Nova（官方仓库）..."
             wget -q --tries=3 "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" -O /tmp/sukisu_setup.sh
             sed -i 's#https://git.zako.shirkneko.top:20004/shirkneko/SukiSU#https://github.com/SukiSU-Nova/SukiSU-Nova.git#' /tmp/sukisu_setup.sh
-            bash /tmp/sukisu_setup.sh builtin
+            bash /tmp/sukisu_setup.sh builtin-new
             echo 'CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@cctv18"' >> ./common/arch/arm64/configs/gki_defconfig
             cd ./KernelSU
             KSU_VERSION=${{ env.SUKISU_CI_VERSION }}
@@ -322,7 +322,7 @@ jobs:
           for p in ('common/drivers/kernelsu/Kbuild', 'common/drivers/kernelsu/Makefile'):
               if os.path.exists(p):
                   s = open(p).read()
-                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35133', s, flags=re.M)
+                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35134', s, flags=re.M)
                   open(p, 'w').write(s)
           PY
           grep -R '^KSU_VERSION' common/drivers/kernelsu/Kbuild common/drivers/kernelsu/Makefile 2>/dev/null | head
@@ -345,84 +345,32 @@ jobs:
             grep -n 'ksu_avc_has_perm_compat' "$f" || true
           fi
 
-      - name: 补全 builtin AVC 功能
+      - name: 修复 builtin-new SELinux hide 强制
         if: inputs.ksu_type == 'sukisu'
         run: |
           cd kernel_workspace
-          base="https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel"
-          wget -q --tries=3 "$base/feature/avc_spoof.c" -O common/drivers/kernelsu/feature/avc_spoof.c
-          wget -q --tries=3 "$base/feature/avc_spoof.h" -O common/drivers/kernelsu/feature/avc_spoof.h
           python3 - <<'PY'
-          import os, re
-          root = 'common/drivers/kernelsu'
-          # Feature ID
-          p = root + '/include/uapi/feature.h'
-          s = open(p).read()
-          if 'KSU_FEATURE_AVC_SPOOF' not in s:
-              s = s.replace('    KSU_FEATURE_MAX', '    KSU_FEATURE_AVC_SPOOF = 10003,\n\n    KSU_FEATURE_MAX', 1)
-          open(p, 'w').write(s)
-          # Feature name
-          p = root + '/policy/feature.c'
-          s = open(p).read()
-          if '[KSU_FEATURE_AVC_SPOOF]' not in s:
-              s = s.replace('    [KSU_FEATURE_MOUNT_HIDE] = "mount_hide",\n',
-                            '    [KSU_FEATURE_MOUNT_HIDE] = "mount_hide",\n    [KSU_FEATURE_AVC_SPOOF] = "avc_spoof",\n', 1)
-          open(p, 'w').write(s)
-          # Avoid symbol collision with extension.c in the unity build.
-          s = s.replace('forced_mask', 'feature_forced_mask').replace('forced_pending', 'feature_forced_pending')
-          open(p, 'w').write(s)
-          # Include and unity-build source
-          p = root + '/ksu_main.c'
-          s = open(p).read()
-          if '#include "feature/avc_spoof.h"' not in s:
-              s = s.replace('#include "feature/mount_hide.h"', '#include "feature/mount_hide.h"\n#include "feature/avc_spoof.h"', 1)
-          if '#include "feature/avc_spoof.c"' not in s:
-              s = s.replace('#include "feature/mount_hide.c"', '#include "feature/mount_hide.c"\n#include "feature/avc_spoof.c"', 1)
           import re
-          if 'ksu_avc_spoof_init();' not in s:
-              m = re.search(r'^([ \t]*)ksu_feature_init\(\);$', s, re.M)
-              if m:
-                  ind = m.group(1)
-                  s = s[:m.end()] + '\n' + ind + 'ksu_avc_spoof_init();' + s[m.end():]
+          root = 'common/drivers/kernelsu'
+          p = root + '/ksu.c'
+          s = open(p).read()
           if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s:
               m = re.search(r'^([ \t]*)ksu_selinux_hide_init\(\);$', s, re.M)
               if m:
-                  ind = m.group(1)
-                  s = s[:m.end()] + '\n' + ind + 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' + s[m.end():]
+                  s = s[:m.end()] + '\n' + m.group(1) + 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' + s[m.end():]
           open(p, 'w').write(s)
-          # late init on boot completed
-          p = root + '/runtime/ksud.c'
-          s = open(p).read()
-          if '#include "feature/avc_spoof.h"' not in s:
-              s = s.replace('#include "runtime/ksud.h"', '#include "runtime/ksud.h"\n#include "feature/avc_spoof.h"', 1)
-          if 'ksu_avc_spoof_late_init();' not in s:
-              s = s.replace('\tksu_boot_completed = true;\n', '\tksu_boot_completed = true;\n\tksu_avc_spoof_late_init();\n', 1)
-          open(p, 'w').write(s)
-          # Force hide immediately after the stock policy backup exists.
-          p = root + '/selinux/rules.c'
-          s = open(p).read()
-          if '#include "policy/feature.h"' not in s:
-              s = '#include "policy/feature.h"\n' + s
-          marker = 'pr_info("backup sepolicy success! latest_granting=%d\\n", backup_sepolicy->latest_granting);'
-          if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s and marker in s:
-              s = s.replace(marker, marker + '\n                ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);', 1)
-          open(p, 'w').write(s)
-          # SELinux hide is forced: ignore manager/boot-config attempts to disable it.
           p = root + '/feature/selinux_hide.c'
           s = open(p).read()
-          if 'if (!value)' not in s[s.find('static int selinux_hide_feature_set'):s.find('static int selinux_hide_feature_set') + 500]:
-              needle = '    bool enable = value != 0;\n'
+          if 'selinux_hide: forced enabled, ignore disable request' not in s:
+              needle = '\tbool enable = value != 0;\n'
+              if needle not in s:
+                  needle = '    bool enable = value != 0;\n'
               if needle in s:
-                  s = s.replace(needle, '    if (!value) {\n        pr_info("selinux_hide: forced enabled, ignore disable request\\n");\n        return 0;\n    }\n    bool enable = true;\n', 1)
+                  ind = needle.split('bool')[0]
+                  s = s.replace(needle, ind + 'if (!value) {\n' + ind + '    pr_info("selinux_hide: forced enabled, ignore disable request\\n");\n' + ind + '    return 0;\n' + ind + '}\n' + ind + 'bool enable = true;\n', 1)
           open(p, 'w').write(s)
-          # Remove unavailable ksud_boot include
-          p = root + '/feature/avc_spoof.c'
-          s = open(p).read()
-          s = s.replace('#include "runtime/ksud_boot.h"\n', '')
-          open(p, 'w').write(s)
-          print('builtin avc_spoof integrated')
+          print('builtin-new hide forced')
           PY
-          grep -n 'avc_spoof\|AVC_SPOOF' common/drivers/kernelsu/policy/feature.c common/drivers/kernelsu/runtime/ksud.c | head
 
       - name: 应用 KernelSU & SUSFS 补丁
         if: inputs.susfs_enable

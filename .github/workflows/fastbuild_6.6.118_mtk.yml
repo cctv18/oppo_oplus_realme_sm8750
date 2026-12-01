@@ -407,6 +407,14 @@ jobs:
           if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s and marker in s:
               s = s.replace(marker, marker + '\n                ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);', 1)
           open(p, 'w').write(s)
+          # SELinux hide is forced: ignore manager/boot-config attempts to disable it.
+          p = root + '/feature/selinux_hide.c'
+          s = open(p).read()
+          if 'if (!value)' not in s[s.find('static int selinux_hide_feature_set'):s.find('static int selinux_hide_feature_set') + 500]:
+              needle = '    bool enable = value != 0;\n'
+              if needle in s:
+                  s = s.replace(needle, '    if (!value) {\n        pr_info("selinux_hide: forced enabled, ignore disable request\\n");\n        return 0;\n    }\n    bool enable = true;\n', 1)
+          open(p, 'w').write(s)
           # Remove unavailable ksud_boot include
           p = root + '/feature/avc_spoof.c'
           s = open(p).read()

@@ -855,7 +855,9 @@ jobs:
               print('no disable_seccomp calls found')
           PY
           for f in common/drivers/kernelsu/hook/setuid_hook.c common/drivers/kernelsu/hook/lsm_hook.c; do
-            [ -f "$f" ] && grep -nE 'disable_seccomp|seccomp filter preserved' "$f" | head
+            if [ -f "$f" ]; then
+              grep -nE 'disable_seccomp|seccomp filter preserved' "$f" | head || true
+            fi
           done
 
       - name: 构建内核

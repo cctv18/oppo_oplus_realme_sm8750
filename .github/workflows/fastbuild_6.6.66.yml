@@ -6,7 +6,7 @@ env:
   KERNEL_VERSION: '6.6'
   SUB_VERSION: '66'
   KERNEL_NAME: 'android15-8-g29d86c5fc9dd-abogki428889875-4k'
-  SUKISU_CI_VERSION: '35133'
+  SUKISU_CI_VERSION: '35134'
   SUKISU_CI_UAPI: '6'
   CCACHE_KEY: ccache-ecsv4-6.6.66
 
@@ -271,7 +271,7 @@ jobs:
             echo "正在配置 SukiSU Nova（官方仓库）..."
             wget -q --tries=3 "https://raw.githubusercontent.com/SukiSU-Nova/SukiSU-Nova/main/kernel/setup.sh" -O /tmp/sukisu_setup.sh
             sed -i 's#https://git.zako.shirkneko.top:20004/shirkneko/SukiSU#https://github.com/SukiSU-Nova/SukiSU-Nova.git#' /tmp/sukisu_setup.sh
-            bash /tmp/sukisu_setup.sh builtin
+            bash /tmp/sukisu_setup.sh builtin-new
             echo 'CONFIG_KSU_FULL_NAME_FORMAT="%TAG_NAME%-%COMMIT_SHA%@cctv18"' >> ./common/arch/arm64/configs/gki_defconfig
             cd ./KernelSU
             KSU_VERSION=${{ env.SUKISU_CI_VERSION }}
@@ -366,7 +366,7 @@ jobs:
           for p in ('common/drivers/kernelsu/Kbuild', 'common/drivers/kernelsu/Makefile'):
               if os.path.exists(p):
                   s = open(p).read()
-                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35133', s, flags=re.M)
+                  s = re.sub(r'^KSU_VERSION\s*:=.*$', 'KSU_VERSION := 35134', s, flags=re.M)
                   open(p, 'w').write(s)
           PY
           grep -R '^KSU_VERSION' common/drivers/kernelsu/Kbuild common/drivers/kernelsu/Makefile 2>/dev/null | head
@@ -388,6 +388,33 @@ jobs:
             sed -i 's/avc_has_perm(&selinux_state, __VA_ARGS__)/avc_has_perm(__VA_ARGS__)/g' "$f"
             grep -n 'ksu_avc_has_perm_compat' "$f" || true
           fi
+
+      - name: 修复 builtin-new SELinux hide 强制
+        if: inputs.ksu_type == 'sukisu'
+        run: |
+          cd kernel_workspace
+          python3 - <<'PY'
+          import re
+          root = 'common/drivers/kernelsu'
+          p = root + '/ksu.c'
+          s = open(p).read()
+          if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s:
+              m = re.search(r'^([ \t]*)ksu_selinux_hide_init\(\);$', s, re.M)
+              if m:
+                  s = s[:m.end()] + '\n' + m.group(1) + 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' + s[m.end():]
+          open(p, 'w').write(s)
+          p = root + '/feature/selinux_hide.c'
+          s = open(p).read()
+          if 'selinux_hide: forced enabled, ignore disable request' not in s:
+              needle = '\tbool enable = value != 0;\n'
+              if needle not in s:
+                  needle = '    bool enable = value != 0;\n'
+              if needle in s:
+                  ind = needle.split('bool')[0]
+                  s = s.replace(needle, ind + 'if (!value) {\n' + ind + '    pr_info("selinux_hide: forced enabled, ignore disable request\\n");\n' + ind + '    return 0;\n' + ind + '}\n' + ind + 'bool enable = true;\n', 1)
+          open(p, 'w').write(s)
+          print('builtin-new hide forced')
+          PY
 
       - name: 应用 KernelSU & SUSFS 补丁
         if: inputs.susfs_enable
@@ -851,7 +878,9 @@ jobs:
               print('no disable_seccomp calls found')
           PY
           for f in common/drivers/kernelsu/hook/setuid_hook.c common/drivers/kernelsu/hook/lsm_hook.c; do
-            [ -f "$f" ] && grep -nE 'disable_seccomp|seccomp filter preserved' "$f" | head
+            if [ -f "$f" ]; then
+              grep -nE 'disable_seccomp|seccomp filter preserved' "$f" | head || true
+            fi
           done
 
       - name: 构建内核

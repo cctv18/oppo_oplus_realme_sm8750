@@ -423,7 +423,9 @@ jobs:
           if '#include "feature/avc_spoof.c"' not in s:
               s = s.replace('#include "feature/mount_hide.c"', '#include "feature/mount_hide.c"\n#include "feature/avc_spoof.c"', 1)
           if 'ksu_avc_spoof_init();' not in s:
-              s = s.replace('\tksu_feature_init();', '\tksu_avc_spoof_init();\n\tksu_feature_init();', 1)
+              s = s.replace('\tksu_feature_init();', '\tksu_feature_init();\n\tksu_avc_spoof_init();', 1)
+          if 'ksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);' not in s:
+              s = s.replace('\tksu_selinux_hide_init();\n', '\tksu_selinux_hide_init();\n\tksu_set_feature(KSU_FEATURE_SELINUX_HIDE, 1);\n', 1)
           open(p, 'w').write(s)
           # late init on boot completed
           p = root + '/runtime/ksud.c'

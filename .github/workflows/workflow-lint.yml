@@ -1,0 +1,42 @@
+name: 工作流校验
+
+on:
+  push:
+    paths:
+      - '.github/workflows/**'
+      - '.github/scripts/validate_workflows.py'
+      - '.github/scripts/verify_nomount_features.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 PyYAML
+        run: python3 -m pip install --quiet --disable-pip-version-check pyyaml
+
+      - name: 校验工作流结构
+        run: python3 .github/scripts/validate_workflows.py .github/workflows
+
+      - name: 校验脚本语法
+        run: |
+          set -euo pipefail
+          for f in .github/scripts/*.sh; do
+            bash -n "$f"
+            echo "bash -n OK: $f"
+          done
+          python3 -m py_compile .github/scripts/validate_workflows.py
+          echo "py_compile OK"

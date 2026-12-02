@@ -57,7 +57,10 @@ check_any() {
       else
         bad "NoMount object missing"
       fi
-      if [[ -f "$SYSMAP" ]] && grep -qE ' (nm_init|nm_exit|nomount_init|nomount_exit)$' "$SYSMAP"; then
+      if [[ ! -f "$SYSMAP" ]]; then
+        # No System.map means the kernel never linked; say so instead of blaming NoMount.
+        bad "System.map missing (vmlinux did not link, build likely failed earlier)"
+      elif grep -qE ' (nomount_init|nomount_exit|nm_init|nm_exit)$' "$SYSMAP"; then
         ok "NoMount symbols in System.map"
       else
         bad "NoMount symbols missing from System.map"
